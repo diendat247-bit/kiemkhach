@@ -1,0 +1,134 @@
+﻿<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tele Leads Tool</title>
+<style>
+body{font-family:Segoe UI,sans-serif;margin:0;background:#f3f4f6;color:#111}
+header{background:#229ed9;color:#fff;padding:12px 20px;font-size:18px}
+main{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px}
+section{background:#fff;border-radius:8px;padding:14px;box-shadow:0 1px 3px #0002}
+.dmbox{background:#f0fff4;border:1px solid #b7e4c7;border-radius:8px;padding:10px;margin:8px 0}.dmbox .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dmbox .row input{width:110px}
+button.gray{background:#777}.tabs button{background:#cde;color:#036;font-size:15px}.tabs button.on{background:#229ed9;color:#fff}
+h3{margin:0 0 8px}textarea,input{width:100%;box-sizing:border-box;margin:3px 0;padding:6px}
+input[type=checkbox]{width:auto;margin:0 6px 0 0;padding:0;vertical-align:middle;flex:none}
+button{background:#229ed9;color:#fff;border:0;padding:8px 14px;border-radius:5px;cursor:pointer;margin-top:4px}
+button.red{background:#d33}#groups{max-height:340px;overflow:auto;border:1px solid #ddd;padding:6px}
+.g{margin:3px 0}details.g{background:#f7fafc;border-radius:6px;padding:4px 6px}summary{cursor:pointer}summary button{padding:2px 8px;font-size:11px;margin:0 0 0 6px}
+.tp{display:flex;align-items:center;margin-left:22px;font-size:13px;padding:2px 0}.g>label{display:flex;align-items:center}.tp.warn{color:#c60;font-weight:600}.tp.closed{color:#999}#selinfo{font-size:13px;margin:4px 0;color:#064}
+#log{background:#111;color:#8f8;font:12px monospace;height:180px;overflow:auto;padding:8px;white-space:pre-wrap}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #eee;padding:6px;text-align:left;vertical-align:top}
+.cards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}.card{flex:1;min-width:110px;background:#f0f9ff;border-radius:8px;padding:10px;text-align:center}
+.card b{display:block;font-size:26px;color:#229ed9}.chips span{display:inline-block;background:#e8f1f8;border-radius:12px;padding:3px 10px;margin:2px;font-size:12px;cursor:pointer}
+.msg{white-space:pre-wrap;word-break:break-word;min-width:220px;max-width:480px;background:#fffbe6;padding:5px;border-radius:4px}
+.tag{background:#229ed9;color:#fff;border-radius:4px;padding:1px 6px;font-size:11px}.tbl{overflow-x:auto}
+.full{grid-column:1/3}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center}header span{flex:1}header button{background:#fff3;margin:0}
+@media(max-width:768px){main{grid-template-columns:1fr}.full{grid-column:1}}
+</style>
+<header><b>📨 Tele Leads Tool</b><span id="tg-badge">...</span>
+<button onclick="getSess()">☁️ Mã Cloud</button><button onclick="chpw()">🔑 Đổi MK Web</button><button onclick="location='/logout'">Đăng xuất Web</button></header>
+<main>
+<section class="full" id="tg-box" style="display:none"><h3>🔐 Kết nối Telegram lần đầu — chỉ làm 1 lần, lưu vào session.session</h3>
+<input id="t_id" placeholder="API_ID"><input id="t_hash" placeholder="API_HASH"><input id="t_phone" placeholder="Số điện thoại (+84...)">
+<button onclick="sendCode()">Gửi mã OTP</button><br>
+<input id="t_code" placeholder="Mã OTP"><input id="t_pw" placeholder="Mật khẩu 2FA (nếu có)" type="password" style="display:none">
+<button onclick="signIn()">Xác nhận</button></section>
+<section class="full"><h3>Nhóm › Mục (tick đúng nơi cần quét / đăng)</h3>
+<small>Nhóm chia mục: bấm tên nhóm để mở danh sách mục. 🔒 = mục khóa (không đăng được). ⚠️ = tên mục có dấu hiệu cấm/quảng cáo/thông báo, không được tự chọn.</small>
+<div id="groups">Đang tải...</div><div id="selinfo"></div>
+<button onclick="loadGroups()">Tải lại</button> <button class="red" onclick="post('/api/stop',{})">⏹ Dừng mọi job</button></section>
+
+<section><h3>1. Quét theo từ khóa</h3>
+<select id="ltype" onchange="kwPreset()" style="width:100%;padding:6px"><option value="khach">🛒 Tìm KHÁCH MUA (người hỏi mua, hỏi giá...)</option><option value="shop">🏪 Tìm SHOP BÁN (người đăng bán, nhận order...)</option></select>
+<input id="kw" value="mua, giá, tư vấn, inbox, ib, bao nhiêu">
+<input id="lim" type="number" value="500" title="số tin quét/nhóm">
+<button onclick="scan()">Quét</button></section>
+
+<section><h3>2. IB khách</h3><small>Dùng mục "Khách đã lọc" bên dưới: tick khách nào thì IB khách đó.</small></section>
+
+<section><h3>3. Đăng hàng tự động qua các nhóm</h3>
+<textarea id="ptxt" rows="4" placeholder="Nội dung bài đăng"></textarea>
+<input id="rounds" type="number" value="1"><small>Số vòng</small>
+<input id="intv" type="number" value="60"><small>Nghỉ giữa các vòng (phút)</small>
+<input id="gmin" type="number" value="30"><input id="gmax" type="number" value="90"><small>Delay giữa nhóm min/max (s)</small><br>
+<button onclick="postJob()">Bắt đầu đăng</button></section>
+
+<section><h3>4. Tự trả lời trong nhóm</h3>
+<textarea id="rules" rows="4">giá => Bạn inbox mình báo giá chi tiết nhé!
+ship => Bên mình ship toàn quốc ạ.</textarea>
+<small>Mỗi dòng: từ khóa => câu trả lời</small><br>
+<button onclick="auto(true)">Bật</button> <button class="red" onclick="auto(false)">Tắt</button></section>
+
+<section class="full"><h3>Log</h3><div id="log"></div></section>
+<section class="full"><h3>👥 Khách đã lọc <button onclick="leads()">Làm mới</button> <button class="gray" onclick="location='/api/leads/export'">💾 Tải backup</button> <button class="gray" onclick="$('imp').click()">📥 Nạp backup</button><input id="imp" type="file" accept=".json" style="display:none" onchange="impLeads(this)"></h3>
+<div class="tabs"><button id="tab-khach" onclick="setTab('khach')">🛒 Khách mua</button> <button id="tab-shop" onclick="setTab('shop')">🏪 Shop bán</button></div>
+<div class="cards" id="cards"></div>
+<div class="chips" id="chips"></div>
+<div class="dmbox"><b>📩 Nhắn riêng (IB) — tick khách nào thì IB khách đó</b>
+<textarea id="tpl" rows="3">Chào {name}, mình thấy bạn quan tâm sản phẩm bên mình. Bạn cần mình tư vấn thêm không ạ?</textarea>
+<div class="row"><button class="gray" onclick="pickLeads(true)">☑ Chọn tất cả (chưa nhắn, đang lọc)</button><button class="gray" onclick="pickLeads(false)">☐ Bỏ chọn</button>
+<input id="dmin" type="number" value="60" title="delay min (giây)"><input id="dmax" type="number" value="180" title="delay max (giây)"><small>delay min/max (giây)</small></div>
+<div id="leadsel" style="margin:4px 0;font-weight:600"></div>
+<button onclick="dm()">📩 IB các khách đã chọn</button></div>
+<input id="q" placeholder="🔍 Lọc theo tên / nhóm / mục / nội dung tin nhắn..." oninput="render()">
+<div class="tbl"><table id="tb"></table></div></section>
+</main>
+<script>
+const $=i=>document.getElementById(i);
+const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(r.status==401){location='/login';throw 0}return r.json()}).then(j=>{if(j.ok===false&&j.error&&!j.need_2fa)alert(j.error);return j});
+async function status(){const s=await (await fetch('/api/status')).json();if(!s.tg)return;const a=s.tg.authorized;
+ $('tg-badge').textContent=a?'✅ Đã kết nối: '+s.tg.name:'⚠️ Chưa kết nối Telegram';$('tg-box').style.display=a?'none':'';
+ if(!a&&s.api_id&&!$('t_id').value)$('t_id').value=s.api_id}
+async function sendCode(){const r=await post('/api/tg/send_code',{api_id:$('t_id').value,api_hash:$('t_hash').value,phone:$('t_phone').value});if(r.ok){alert(r.already_authorized?'Đã đăng nhập sẵn':'Đã gửi mã OTP vào Telegram');status();loadGroups()}}
+async function signIn(){const r=await post('/api/tg/sign_in',{code:$('t_code').value,password:$('t_pw').value});if(r.need_2fa){$('t_pw').style.display='';alert(r.error)}if(r.ok){status();loadGroups()}}
+async function chpw(){const p=prompt('Mật khẩu web mới (tối thiểu 4 ký tự):');if(p){const r=await post('/api/password',{password:p});if(r.ok)alert('Đã đổi')}}
+async function getSess(){const r=await (await fetch('/api/tg/session_string')).json();if(!r.ok)return alert(r.error||'Chưa đăng nhập Telegram');prompt('Copy mã này dán vào biến môi trường TG_SESSION trên Render/Koyeb (KHÔNG chia sẻ cho ai):',r.session)}
+function impLeads(el){const f=el.files[0];if(!f)return;const fr=new FileReader();fr.onload=async()=>{try{const r=await post('/api/leads/import',JSON.parse(fr.result));if(r.ok){alert('Đã nạp thêm '+r.added+' dòng');leads()}}catch{alert('File JSON không hợp lệ')}el.value=''};fr.readAsText(f)}
+status();setInterval(status,5000);
+const sel=()=>picked().map(x=>x.value);
+let WARN=/$^/;
+async function loadGroups(){const r=await (await fetch('/api/groups')).json();WARN=new RegExp(r.warn,'i');
+ $('groups').innerHTML=r.groups.map(g=>{
+  if(!g.forum)return `<div class=g><label><input type=checkbox value="${g.id}" data-label="${esc(g.name)}"> <b>${esc(g.name)}</b></label></div>`;
+  return `<details class=g><summary><b>${esc(g.name)}</b> <span class=tag>chia mục · ${g.topics.length}</span><button type=button onclick="event.preventDefault();pickAll(this)">Chọn mục an toàn</button></summary>`+
+  g.topics.map(t=>{const w=WARN.test(t.title),c=t.closed;return `<label class="tp${w?' warn':''}${c?' closed':''}"><input type=checkbox value="${g.id}:${t.id}" data-label="${esc(g.name+' › '+t.title)}" data-warn="${w?1:0}" ${c?'disabled':''}> ${c?'🔒 ':''}${w?'⚠️ ':''}${esc(t.title)}</label>`}).join('')+'</details>'}).join('')||'Chưa có nhóm (hoặc chưa kết nối Telegram)';updSel()}
+function pickAll(b){b.closest('details').querySelectorAll('input:not(:disabled)').forEach(i=>i.checked=i.dataset.warn!=='1');updSel()}
+const picked=()=>[...document.querySelectorAll('#groups input:checked')];
+function updSel(){const p=picked();$('selinfo').textContent=p.length?`Đã chọn ${p.length} nơi`+(p.some(i=>i.dataset.warn==='1')?' — ⚠️ có mục bạn tự chọn dù bị cảnh báo':''):'Chưa chọn nơi nào'}
+$('groups').addEventListener('change',updSel);
+const need=()=>{const s=sel();if(!s.length)alert('Chọn ít nhất 1 nhóm');return s}
+function scan(){const g=need();if(g.length)post('/api/scan',{groups:g,keywords:$('kw').value.split(','),limit:$('lim').value,loai:$('ltype').value})}
+const KWP={khach:'mua, giá, tư vấn, inbox, ib, bao nhiêu',shop:'cần bán, shop, nhận order, có sẵn, sẵn hàng, giá sỉ, bán, ib mua, zalo, bao ship'};
+function kwPreset(){$('kw').value=KWP[$('ltype').value];setTab($('ltype').value)}
+let TAB='khach';const TPL={khach:'',shop:'Chào {name}, mình thấy shop đang bán hàng. Bên mình muốn hợp tác/nhập hàng, shop gửi mình bảng giá nhé?'};
+function setTab(t){if(t===TAB)return;TPL[TAB]=$('tpl').value;TAB=t;$('tpl').value=TPL[t]||'';SEL.clear();document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.id==='tab-'+t));if(LD)leads()}
+const SEL=new Set();let VIS=[];
+function updLead(){$('leadsel').textContent=SEL.size?`Đã chọn ${SEL.size} khách để IB`:'Chưa chọn khách nào'}
+function tick(cb){const id=+cb.value;cb.checked?SEL.add(id):SEL.delete(id);updLead()}
+function pickLeads(on){if(!on)SEL.clear();else VIS.forEach(x=>{if(x.status!=='sent')SEL.add(x.user_id)});render()}
+function dm(){if(!SEL.size)return alert('Tick chọn ít nhất 1 khách trong bảng bên dưới');
+ if(!$('tpl').value.trim())return alert('Chưa nhập nội dung tin nhắn');
+ if(!confirm(`IB riêng cho ${SEL.size} khách đã chọn?\n\nTin mẫu:\n${$('tpl').value}\n\n(Chỉ gửi đúng những khách đã tick, mỗi khách cách nhau ${$('dmin').value}-${$('dmax').value}s)`))return;
+ post('/api/dm',{ids:[...SEL],template:$('tpl').value,dmin:$('dmin').value,dmax:$('dmax').value}).then(r=>{if(r.ok){SEL.clear();render()}})}
+function postJob(){const g=need();if(!g.length)return;if(!$('ptxt').value.trim())return alert('Chưa nhập nội dung');
+ const p=picked(),w=p.filter(i=>i.dataset.warn==='1');
+ const msg=`Bạn sẽ đăng vào ${p.length} nơi:\n`+p.map(i=>'• '+i.dataset.label).join('\n')+(w.length?`\n\n⚠️ ${w.length} mục bị cảnh báo (cấm/quảng cáo/thông báo) — dễ bị ban!`:'')+'\n\nXác nhận đăng?';
+ if(confirm(msg))post('/api/post',{groups:g,text:$('ptxt').value,rounds:$('rounds').value,interval:$('intv').value,gmin:$('gmin').value,gmax:$('gmax').value})}
+function auto(on){const rules=$('rules').value.split('\n').filter(l=>l.includes('=>')).map(l=>{const[a,...b]=l.split('=>');return{kw:a.trim(),reply:b.join('=>').trim()}});post('/api/auto',{on,rules})}
+let LD=null;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ST={new:'🆕 Mới',sent:'✅ Đã nhắn',failed:'❌ Lỗi'};
+async function leads(){LD=await (await fetch('/api/leads')).json();
+ const rs=LD.rows.filter(x=>(x.loai||'khach')===TAB);const s={};rs.forEach(x=>s[x.status]=(s[x.status]||0)+1);const bg={};rs.forEach(x=>{const k=x.grp+'||'+(x.topic||'');bg[k]=(bg[k]||0)+1});
+ const cnt={khach:0,shop:0};LD.rows.forEach(x=>cnt[x.loai||'khach']++);$('tab-khach').textContent='🛒 Khách mua ('+cnt.khach+')';$('tab-shop').textContent='🏪 Shop bán ('+cnt.shop+')';$('tab-'+TAB).classList.add('on');
+ $('cards').innerHTML=[['Tổng',rs.length],['Chưa nhắn',s.new||0],['Đã nhắn',s.sent||0],['Lỗi',s.failed||0]].map(x=>`<div class="card"><b>${x[1]}</b>${x[0]}</div>`).join('');
+ $('chips').innerHTML='<b>Theo nhóm / mục:</b> '+Object.entries(bg).map(([kk,n])=>{const [gg,tt]=kk.split('||');const g={grp:gg,topic:tt,n};const k=g.grp+(g.topic?' › '+g.topic:'');return `<span onclick="$('q').value=this.dataset.k;render()" data-k="${esc(k)}">${esc(k)}: <b>${g.n}</b></span>`}).join('');
+ render()}
+function render(){if(!LD)return;const q=$('q').value.toLowerCase();
+ const rows=LD.rows.filter(x=>(x.loai||'khach')===TAB&&(!q||(x.name+' '+(x.username||'')+' '+x.grp+' › '+(x.topic||'')+' '+x.grp+(x.topic?' › '+x.topic:'')+' '+x.text).toLowerCase().includes(q)));
+ VIS=rows;
+ $('tb').innerHTML='<tr><th>IB<th>Khách<th>Nhóm › Mục<th>Tin khách hỏi trong nhóm<th>TT</tr>'+rows.map(x=>`<tr><td><input type=checkbox value="${x.user_id}" onchange="tick(this)" ${SEL.has(x.user_id)?'checked':''} ${x.status==='sent'?'disabled title="Đã nhắn rồi"':''}>
+<td><b>${esc(x.name)}</b><br>${x.username?'<a target=_blank href="https://t.me/'+esc(x.username)+'">@'+esc(x.username)+'</a>':''}<br><small>${esc(x.ts)}</small>
+<td>${esc(x.grp)}${x.topic?'<br><span class=tag>'+esc(x.topic)+'</span>':''}
+<td><div class=msg>${esc(x.text)}</div><small>từ khóa: <b>${esc(x.kw)}</b>${x.link?' · <a target=_blank href="'+esc(x.link)+'">mở tin gốc</a>':''}</small>
+<td>${ST[x.status]||x.status}</tr>`).join('')||'<tr><td>Chưa có khách</tr>';updLead()}
+setInterval(async()=>{const l=await (await fetch('/api/log')).json();$('log').textContent=l.join('\n');$('log').scrollTop=1e9},2000);
+loadGroups();leads();setInterval(leads,15000);
+</script>

@@ -18,6 +18,10 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px
 .card b{display:block;font-size:26px;color:#229ed9}.chips span{display:inline-block;background:#e8f1f8;border-radius:12px;padding:3px 10px;margin:2px;font-size:12px;cursor:pointer}
 .msg{white-space:pre-wrap;word-break:break-word;min-width:220px;max-width:480px;background:#fffbe6;padding:5px;border-radius:4px}
 .tag{background:#229ed9;color:#fff;border-radius:4px;padding:1px 6px;font-size:11px}.tbl{overflow-x:auto}
+.b-real{background:#d8f3dc;color:#1b4332;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:600;display:inline-block}
+.b-spam{background:#ffe5e5;color:#a00;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:600;display:inline-block}
+.b-irr{background:#eee;color:#555;padding:2px 6px;border-radius:4px;font-size:11px;display:inline-block}
+.aibox{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}@media(max-width:768px){.aibox{grid-template-columns:1fr}}
 .full{grid-column:1/3}
 header{display:flex;flex-wrap:wrap;gap:10px;align-items:center}header span{flex:1}header button{background:#fff3;margin:0}
 @media(max-width:768px){main{grid-template-columns:1fr}.full{grid-column:1}}
@@ -34,6 +38,16 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center}header span{flex:
 <small>Nhóm chia mục: bấm tên nhóm để mở danh sách mục. 🔒 = mục khóa (không đăng được). ⚠️ = tên mục có dấu hiệu cấm/quảng cáo/thông báo, không được tự chọn.</small>
 <div id="groups">Đang tải...</div><div id="selinfo"></div>
 <button onclick="loadGroups()">Tải lại</button> <button class="red" onclick="post('/api/stop',{})">⏹ Dừng mọi job</button></section>
+
+<section class="full"><h3>🤖 AI kiểm tra người thật (chống bot / spam tự động) <small id="ai-st" style="font-weight:400;color:#555"></small></h3>
+<div class="aibox">
+<select id="ai_prov" onchange="aiDefMod()" style="padding:6px"><option value="gemini">Google Gemini (Miễn phí - khuyên dùng)</option><option value="groq">Groq (Miễn phí, nhanh)</option><option value="openai">OpenAI (ChatGPT)</option></select>
+<input id="ai_key" type="password" placeholder="Dán API Key (để trống nếu giữ key cũ)">
+<input id="ai_mod" placeholder="Model (để trống dùng mặc định)"></div>
+<label style="display:inline-flex;align-items:center;margin:6px 14px 4px 0"><input id="ai_on" type="checkbox"> Tự dùng AI lọc khi quét nhóm</label>
+<label style="display:inline-flex;align-items:center;margin:6px 0 4px 0"><input id="ai_drop" type="checkbox"> Tự bỏ qua bot/spam khi quét (chỉ lưu người thật)</label><br>
+<button onclick="saveAI()">💾 Lưu cấu hình AI</button> <button class="gray" onclick="testAI()">🧪 Test thử AI</button>
+<small style="margin-left:8px">Lấy key Gemini miễn phí: aistudio.google.com/apikey · Trên Render nên thêm biến AI_API_KEY &amp; AI_PROVIDER để không mất khi restart.</small></section>
 
 <section><h3>1. Quét theo từ khóa</h3>
 <select id="ltype" onchange="kwPreset()" style="width:100%;padding:6px"><option value="khach">🛒 Tìm KHÁCH MUA (người hỏi mua, hỏi giá...)</option><option value="shop">🏪 Tìm SHOP BÁN (người đăng bán, nhận order...)</option></select>
@@ -54,10 +68,11 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center}header span{flex:
 <textarea id="rules" rows="4">giá => Bạn inbox mình báo giá chi tiết nhé!
 ship => Bên mình ship toàn quốc ạ.</textarea>
 <small>Mỗi dòng: từ khóa => câu trả lời</small><br>
+<label style="display:flex;align-items:center;margin:4px 0"><input id="auto_ai" type="checkbox" checked> Dùng AI kiểm tra người thật trước khi tự trả lời</label>
 <button onclick="auto(true)">Bật</button> <button class="red" onclick="auto(false)">Tắt</button></section>
 
 <section class="full"><h3>Log</h3><div id="log"></div></section>
-<section class="full"><h3>👥 Khách đã lọc <button onclick="leads()">Làm mới</button> <button class="gray" onclick="location='/api/leads/export'">💾 Tải backup</button> <button class="gray" onclick="$('imp').click()">📥 Nạp backup</button><input id="imp" type="file" accept=".json" style="display:none" onchange="impLeads(this)"></h3>
+<section class="full"><h3>👥 Khách đã lọc <button onclick="leads()">Làm mới</button> <button onclick="recheckAI(true)">🤖 AI lọc mục chưa check</button> <button class="gray" onclick="recheckAI(false)">🤖 AI check lại tất cả</button> <button class="gray" onclick="location='/api/leads/export'">💾 Tải backup</button> <button class="gray" onclick="$('imp').click()">📥 Nạp backup</button><input id="imp" type="file" accept=".json" style="display:none" onchange="impLeads(this)"></h3>
 <div class="tabs"><button id="tab-khach" onclick="setTab('khach')">🛒 Khách mua</button> <button id="tab-shop" onclick="setTab('shop')">🏪 Shop bán</button></div>
 <div class="cards" id="cards"></div>
 <div class="chips" id="chips"></div>
@@ -67,15 +82,25 @@ ship => Bên mình ship toàn quốc ạ.</textarea>
 <input id="dmin" type="number" value="60" title="delay min (giây)"><input id="dmax" type="number" value="180" title="delay max (giây)"><small>delay min/max (giây)</small></div>
 <div id="leadsel" style="margin:4px 0;font-weight:600"></div>
 <button onclick="dm()">📩 IB các khách đã chọn</button></div>
-<input id="q" placeholder="🔍 Lọc theo tên / nhóm / mục / nội dung tin nhắn..." oninput="render()">
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="q" style="flex:1;min-width:200px" placeholder="🔍 Lọc theo tên / nhóm / mục / nội dung tin nhắn..." oninput="render()">
+<select id="aif" onchange="render()" style="padding:6px"><option value="all">AI: Tất cả</option><option value="real">✅ Chỉ người thật</option><option value="fake">🤖 Bot / Spam / Lạc đề</option><option value="none">❓ Chưa check AI</option></select></div>
 <div class="tbl"><table id="tb"></table></div></section>
 </main>
 <script>
 const $=i=>document.getElementById(i);
 const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(r.status==401){location='/login';throw 0}return r.json()}).then(j=>{if(j.ok===false&&j.error&&!j.need_2fa)alert(j.error);return j});
+let AI_INIT=false;
 async function status(){const s=await (await fetch('/api/status')).json();if(!s.tg)return;const a=s.tg.authorized;
  $('tg-badge').textContent=a?'✅ Đã kết nối: '+s.tg.name:'⚠️ Chưa kết nối Telegram';$('tg-box').style.display=a?'none':'';
- if(!a&&s.api_id&&!$('t_id').value)$('t_id').value=s.api_id}
+ if(!a&&s.api_id&&!$('t_id').value)$('t_id').value=s.api_id;
+ if(s.ai){$('ai-st').textContent=s.ai.has_key?`✅ Đã có key (${s.ai.provider} ${s.ai.key_hint}) · Quét AI: ${s.ai.on?'BẬT':'TẮT'}`:'⚠️ Chưa nhập API Key';
+  if(!AI_INIT){AI_INIT=true;$('ai_prov').value=s.ai.provider||'gemini';$('ai_mod').value=s.ai.model||'';$('ai_on').checked=!!s.ai.on;$('ai_drop').checked=!!s.ai.drop_fake;$('auto_ai').checked=s.auto_ai!==false;aiDefMod()}}}
+function aiDefMod(){const d={gemini:'gemini-2.5-flash',groq:'llama-3.3-70b-versatile',openai:'gpt-4o-mini'};$('ai_mod').placeholder='Mặc định: '+(d[$('ai_prov').value]||'')}
+async function saveAI(){const r=await post('/api/ai/config',{provider:$('ai_prov').value,api_key:$('ai_key').value,model:$('ai_mod').value,on:$('ai_on').checked,drop_fake:$('ai_drop').checked});if(r.ok){$('ai_key').value='';alert('Đã lưu cấu hình AI');status()}}
+async function testAI(){const txt=prompt('Nhập 1 tin nhắn mẫu để AI kiểm tra thử:','Shop ơi sản phẩm này giá bao nhiêu, có ship tỉnh không?');if(!txt)return;
+ const r=await post('/api/ai/test',{provider:$('ai_prov').value,api_key:$('ai_key').value,model:$('ai_mod').value,text:txt,mode:$('ltype').value});
+ if(r.ok){const x=r.result;alert(`Kết quả AI:\n• Phân loại: ${x.verdict} (${x.score}%)\n• Người thật: ${x.is_real?'CÓ':'KHÔNG'}\n• Lý do: ${x.reason}`)}}
+async function recheckAI(only){const r=await post('/api/ai/recheck',{loai:TAB,only_unchecked:only});if(r.ok)alert('AI đang chạy kiểm tra, xem tiến độ ở khung Log!')}
 async function sendCode(){const r=await post('/api/tg/send_code',{api_id:$('t_id').value,api_hash:$('t_hash').value,phone:$('t_phone').value});if(r.ok){alert(r.already_authorized?'Đã đăng nhập sẵn':'Đã gửi mã OTP vào Telegram');status();loadGroups()}}
 async function signIn(){const r=await post('/api/tg/sign_in',{code:$('t_code').value,password:$('t_pw').value});if(r.need_2fa){$('t_pw').style.display='';alert(r.error)}if(r.ok){status();loadGroups()}}
 async function chpw(){const p=prompt('Mật khẩu web mới (tối thiểu 4 ký tự):');if(p){const r=await post('/api/password',{password:p});if(r.ok)alert('Đã đổi')}}
@@ -111,24 +136,30 @@ function postJob(){const g=need();if(!g.length)return;if(!$('ptxt').value.trim()
  const p=picked(),w=p.filter(i=>i.dataset.warn==='1');
  const msg=`Bạn sẽ đăng vào ${p.length} nơi:\n`+p.map(i=>'• '+i.dataset.label).join('\n')+(w.length?`\n\n⚠️ ${w.length} mục bị cảnh báo (cấm/quảng cáo/thông báo) — dễ bị ban!`:'')+'\n\nXác nhận đăng?';
  if(confirm(msg))post('/api/post',{groups:g,text:$('ptxt').value,rounds:$('rounds').value,interval:$('intv').value,gmin:$('gmin').value,gmax:$('gmax').value})}
-function auto(on){const rules=$('rules').value.split('\n').filter(l=>l.includes('=>')).map(l=>{const[a,...b]=l.split('=>');return{kw:a.trim(),reply:b.join('=>').trim()}});post('/api/auto',{on,rules})}
+function auto(on){const rules=$('rules').value.split('\n').filter(l=>l.includes('=>')).map(l=>{const[a,...b]=l.split('=>');return{kw:a.trim(),reply:b.join('=>').trim()}});post('/api/auto',{on,rules,ai:$('auto_ai').checked})}
 let LD=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ST={new:'🆕 Mới',sent:'✅ Đã nhắn',failed:'❌ Lỗi'};
 async function leads(){LD=await (await fetch('/api/leads')).json();
  const rs=LD.rows.filter(x=>(x.loai||'khach')===TAB);const s={};rs.forEach(x=>s[x.status]=(s[x.status]||0)+1);const bg={};rs.forEach(x=>{const k=x.grp+'||'+(x.topic||'');bg[k]=(bg[k]||0)+1});
  const cnt={khach:0,shop:0};LD.rows.forEach(x=>cnt[x.loai||'khach']++);$('tab-khach').textContent='🛒 Khách mua ('+cnt.khach+')';$('tab-shop').textContent='🏪 Shop bán ('+cnt.shop+')';$('tab-'+TAB).classList.add('on');
- $('cards').innerHTML=[['Tổng',rs.length],['Chưa nhắn',s.new||0],['Đã nhắn',s.sent||0],['Lỗi',s.failed||0]].map(x=>`<div class="card"><b>${x[1]}</b>${x[0]}</div>`).join('');
+ const realN=rs.filter(x=>x.ai_verdict==='real').length,fakeN=rs.filter(x=>x.ai_verdict==='spam'||x.ai_verdict==='irrelevant').length;
+ $('cards').innerHTML=[['Tổng',rs.length],['✅ Người thật',realN],['🤖 Bot/Spam',fakeN],['Chưa nhắn',s.new||0],['Đã nhắn',s.sent||0],['Lỗi',s.failed||0]].map(x=>`<div class="card"><b>${x[1]}</b>${x[0]}</div>`).join('');
  $('chips').innerHTML='<b>Theo nhóm / mục:</b> '+Object.entries(bg).map(([kk,n])=>{const [gg,tt]=kk.split('||');const g={grp:gg,topic:tt,n};const k=g.grp+(g.topic?' › '+g.topic:'');return `<span onclick="$('q').value=this.dataset.k;render()" data-k="${esc(k)}">${esc(k)}: <b>${g.n}</b></span>`}).join('');
  render()}
-function render(){if(!LD)return;const q=$('q').value.toLowerCase();
- const rows=LD.rows.filter(x=>(x.loai||'khach')===TAB&&(!q||(x.name+' '+(x.username||'')+' '+x.grp+' › '+(x.topic||'')+' '+x.grp+(x.topic?' › '+x.topic:'')+' '+x.text).toLowerCase().includes(q)));
+const aiTag=x=>{const v=x.ai_verdict||'',sc=x.ai_score>=0?` (${x.ai_score}%)`:'',rs=x.ai_reason?`<br><small>${esc(x.ai_reason)}</small>`:'';
+ if(v==='real')return `<span class=b-real>✅ Người thật${sc}</span>${rs}`;
+ if(v==='spam')return `<span class=b-spam>🤖 Bot/Spam${sc}</span>${rs}`;
+ if(v==='irrelevant')return `<span class=b-irr>💬 Lạc đề${sc}</span>${rs}`;
+ return '<small style="color:#888">—</small>'};
+function render(){if(!LD)return;const q=$('q').value.toLowerCase(),af=$('aif').value;
+ const rows=LD.rows.filter(x=>(x.loai||'khach')===TAB&&(af==='all'||(af==='real'&&x.ai_verdict==='real')||(af==='fake'&&(x.ai_verdict==='spam'||x.ai_verdict==='irrelevant'))||(af==='none'&&!x.ai_verdict))&&(!q||(x.name+' '+(x.username||'')+' '+x.grp+' › '+(x.topic||'')+' '+x.grp+(x.topic?' › '+x.topic:'')+' '+x.text+' '+(x.ai_reason||'')).toLowerCase().includes(q)));
  VIS=rows;
- $('tb').innerHTML='<tr><th>IB<th>Khách<th>Nhóm › Mục<th>Tin khách hỏi trong nhóm<th>TT</tr>'+rows.map(x=>`<tr><td><input type=checkbox value="${x.user_id}" onchange="tick(this)" ${SEL.has(x.user_id)?'checked':''} ${x.status==='sent'?'disabled title="Đã nhắn rồi"':''}>
+ $('tb').innerHTML='<tr><th>IB<th>Khách<th>Nhóm › Mục<th>Tin nhắn trong nhóm<th>AI / TT</tr>'+rows.map(x=>`<tr><td><input type=checkbox value="${x.user_id}" onchange="tick(this)" ${SEL.has(x.user_id)?'checked':''} ${x.status==='sent'?'disabled title="Đã nhắn rồi"':''}>
 <td><b>${esc(x.name)}</b><br>${x.username?'<a target=_blank href="https://t.me/'+esc(x.username)+'">@'+esc(x.username)+'</a>':''}<br><small>${esc(x.ts)}</small>
 <td>${esc(x.grp)}${x.topic?'<br><span class=tag>'+esc(x.topic)+'</span>':''}
 <td><div class=msg>${esc(x.text)}</div><small>từ khóa: <b>${esc(x.kw)}</b>${x.link?' · <a target=_blank href="'+esc(x.link)+'">mở tin gốc</a>':''}</small>
-<td>${ST[x.status]||x.status}</tr>`).join('')||'<tr><td>Chưa có khách</tr>';updLead()}
+<td>${aiTag(x)}<br><small>${ST[x.status]||x.status}</small></tr>`).join('')||'<tr><td>Chưa có khách</tr>';updLead()}
 setInterval(async()=>{const l=await (await fetch('/api/log')).json();$('log').textContent=l.join('\n');$('log').scrollTop=1e9},2000);
 loadGroups();leads();setInterval(leads,15000);
 </script>
